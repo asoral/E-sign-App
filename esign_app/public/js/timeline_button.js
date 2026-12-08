@@ -21,7 +21,7 @@ async function fetchPdfAsBase64(url) {
 }
 
 
-frappe.listview_settings[doctype] = {
+const esign_settings = {
   onload(listview) {
     listview.page.add_inner_button(__("Send to eSign"), async () => {
       const selected_docs = listview.get_checked_items();
@@ -252,6 +252,30 @@ updatedComponentData.forEach(comp => {
     }).addClass("btn-warning");
   },
 };
+
+// Merge (instead of overwrite) so doctypes that define their own list settings
+// (e.g. Purchase Order from ERPNext, loaded later) still get the eSign button.
+let merged_settings = esign_settings;
+const merge_settings = (v) => {
+  const orig_onload = v.onload;
+  return Object.assign({}, v, {
+    onload(listview) {
+      if (orig_onload) orig_onload.call(this, listview);
+      esign_settings.onload.call(this, listview);
+    },
+  });
+};
+const existing = frappe.listview_settings[doctype];
+if (existing) merged_settings = merge_settings(existing);
+Object.defineProperty(frappe.listview_settings, doctype, {
+  configurable: true,
+  enumerable: true,
+  get: () => merged_settings,
+  set: (v) => {
+    if (!v || v === merged_settings) return;
+    merged_settings = merge_settings(v);
+  },
+});
 
 
 
